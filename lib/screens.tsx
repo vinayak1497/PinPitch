@@ -35,6 +35,14 @@ import { sendMail } from "./workspace";
 const MapView = dynamic(() => import("./ExplorerMap"), { ssr: false });
 const first = Object.keys(centres)[0];
 function local(q: string) {
+  const coordinates = q
+    .trim()
+    .match(/^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/);
+  if (coordinates) {
+    const lat = Number(coordinates[1]),
+      lng = Number(coordinates[2]);
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return [lat, lng];
+  }
   return centres[
     Object.keys(centres).find(
       (k) =>
@@ -43,7 +51,14 @@ function local(q: string) {
     ) || ""
   ];
 }
-async function search(sample: boolean, q: string, r: number, cat: string) {
+async function search(
+  sample: boolean,
+  q: string,
+  r: number,
+  cat: string,
+  contacts: boolean,
+  presence: string,
+) {
   let center = local(q);
   const geo = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
   if (!center && !sample && geo) {
@@ -61,11 +76,13 @@ async function search(sample: boolean, q: string, r: number, cat: string) {
   }
   if (!center) throw Error("Try Thane, Naupada, Vartak Nagar or Majiwada.");
   if (sample) return { center, list: samples };
-  const { data, error } = await db().rpc("nearby", {
+  const { data, error } = await db().rpc("discover_places", {
     lat0: center[0],
     lng0: center[1],
     km: r,
     cat: cat === "All categories" ? "" : cat,
+    contacts,
+    presence,
   });
   if (error)
     throw Error(
@@ -73,18 +90,25 @@ async function search(sample: boolean, q: string, r: number, cat: string) {
     );
   return { center, list: data as Place[] };
 }
-export function Explore({ sample, nav, data, save }: Props) {
+export function Explore({ sample, nav, data, save, uid }: Props) {
   const params = useSearchParams(),
     q = params.get("location") || first,
     c = params.get("category") || "All categories",
-    radius = Number(params.get("radius")) || 5;
+    radius = Math.min(
+      10,
+      Math.max(1, Math.round(Number(params.get("radius")) || 5)),
+    );
   const [contact, set] = useState(false),
     [near, sort] = useState(false),
     [hover, focus] = useState(""),
     [map, toggle] = useState(true);
+  const presence = params.get("presence") || "any";
+  const minimum = Number(params.get("score")) || 0;
+  const [pageSize, setPageSize] = useState(25);
+  const [requestedPage, setPage] = useState(1);
   const result = useQuery({
-    queryKey: ["places", sample, q, radius, c],
-    queryFn: () => search(sample, q, radius, c),
+    queryKey: ["places", sample, q, radius, c, contact, presence],
+    queryFn: () => search(sample, q, radius, c, contact, presence),
   });
   const list = result.data?.list || [],
     center = result.data?.center || centres[first];
@@ -97,6 +121,7 @@ export function Explore({ sample, nav, data, save }: Props) {
         (c === "All categories" ||
           p.category.toLowerCase().includes(c.toLowerCase())) &&
         (!contact || p.email || p.phone) &&
+        (presence === "any" || (presence === "social") === !!p.social) &&
         data.leads[p.id]?.status !== "Site found" &&
         data.leads[p.id]?.stage !== "Do not contact",
     )
@@ -105,15 +130,19 @@ export function Explore({ sample, nav, data, save }: Props) {
       km,
       score: rank(
         p,
-        peersFor(p, list),
+        sample ? peersFor(p, list) : [],
         km,
         radius,
         data.profile.skills,
         data.leads[p.id]?.status,
       ).total,
     }))
+    .filter((hit) => hit.score >= minimum)
     .sort((a, b) => (near ? a.km - b.km : b.score - a.score))
     .slice(0, 25);
+  const pages = Math.max(1, Math.ceil(hits.length / pageSize));
+  const page = Math.min(requestedPage, pages);
+  const offset = (page - 1) * pageSize;
   function open(p: Place) {
     const options = new URLSearchParams(params);
     options.set("center", center.join(","));
@@ -132,6 +161,7 @@ export function Explore({ sample, nav, data, save }: Props) {
         className="filters"
         onSubmit={(e) => {
           e.preventDefault();
+          setPage(1);
           const f = new FormData(e.currentTarget);
           nav(
             "/discover?" +
@@ -174,6 +204,27 @@ export function Explore({ sample, nav, data, save }: Props) {
             </option>
           ))}
         </select>
+        <select
+          name="presence"
+          aria-label="Website status"
+          defaultValue={presence}
+        >
+          <option value="any">Any web presence</option>
+          <option value="social">Social only</option>
+          <option value="unlisted">No web links listed</option>
+        </select>
+        <select
+          name="score"
+          aria-label="Minimum opportunity score"
+          defaultValue={minimum}
+        >
+          <option value="0">Any score</option>
+          {[40, 60, 80].map((n) => (
+            <option key={n} value={n}>
+              Score {n}+
+            </option>
+          ))}
+        </select>
         <button className="btn">
           <Search />
           Search
@@ -208,7 +259,7 @@ export function Explore({ sample, nav, data, save }: Props) {
               </button>
             </div>
           )}
-          {hits.map(({ p, km, score }, i) => (
+          {hits.slice(offset, offset + pageSize).map(({ p, km, score }, i) => (
             <article
               className="lead panel"
               key={p.id}
@@ -216,12 +267,13 @@ export function Explore({ sample, nav, data, save }: Props) {
               onMouseLeave={() => focus("")}
             >
               <button className="leadopen" onClick={() => open(p)}>
-                <span className="num">{i + 1}</span>
+                <span className="num">{offset + i + 1}</span>
                 <div>
                   <h3>{p.name}</h3>
                   <p>
                     {p.category} · {km.toFixed(1)} km
                   </p>
+                  <p className="lead-address">{p.address}</p>
                   <span className="tag">
                     {data.leads[p.id]?.status ||
                       (p.social ? "Social only" : "No site listed")}
@@ -237,23 +289,65 @@ export function Explore({ sample, nav, data, save }: Props) {
                 aria-label={"Save " + p.name}
                 onClick={() => {
                   save(p, {});
-                  if (sample || data.leads[p.id])
-                    toast.success("Saved in Pipeline");
+                  if (sample || uid) toast.success("Saved in Pipeline");
                 }}
               >
                 <Bookmark fill={data.leads[p.id] ? "currentColor" : "none"} />
               </button>
             </article>
           ))}
+          {hits.length > 0 && (
+            <div className="results-pages">
+              <label>
+                Rows{" "}
+                <select
+                  aria-label="Rows per page"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                </select>
+              </label>
+              {pages > 1 && (
+                <>
+                  <button
+                    disabled={page === 1}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    Previous
+                  </button>
+                  <span>
+                    {page} / {pages}
+                  </span>
+                  <button
+                    disabled={page === pages}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    Next
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
         {map && (
           <div className="mapview">
             <MapView
+              sample={sample}
               center={center}
               radius={radius}
               rows={hits.map((h) => h.p)}
               open={open}
               active={hover}
+              onArea={(lat, lng) => {
+                const next = new URLSearchParams(params);
+                next.set("location", lat.toFixed(5) + ", " + lng.toFixed(5));
+                nav("/discover?" + next);
+              }}
             />
           </div>
         )}
@@ -400,7 +494,15 @@ export function Detail(props: Props & { id: string; editor: boolean }) {
             <p>
               <Globe /> {p.social || "No social link listed"}
             </p>
-            <p>Source · {p.source || "Overture Maps"}</p>
+            <p>
+              Source · {p.source || "Overture Maps"}
+              {p.source_credits?.length
+                ? " · " +
+                  [...new Set(p.source_credits.map((s) => s.dataset))].join(
+                    ", ",
+                  )
+                : ""}
+            </p>
             {!sample && (
               <a
                 className="textbtn"
@@ -417,7 +519,9 @@ export function Detail(props: Props & { id: string; editor: boolean }) {
             <label>
               Website verification
               <select
-                value={l?.status || "No site listed"}
+                value={
+                  l?.status || (p.social ? "Social only" : "No site listed")
+                }
                 onChange={(e) => save(p, { status: e.target.value })}
               >
                 {[

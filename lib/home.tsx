@@ -1,7 +1,7 @@
 "use client";
 import { Button } from "./button";
 import Link from "next/link";
-import { useEffect, useState, createContext, useContext } from "react";
+import { useEffect, useRef, useState, createContext, useContext } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
@@ -21,9 +21,10 @@ import {
   Send,
   Plus,
   ScanSearch,
+  Radius,
 } from "lucide-react";
 import { samples } from "./domain";
-export const Branding = createContext("/icon.svg");
+export const Branding = createContext("/pinpitch.webp");
 export function Logo() {
   const url = useContext(Branding);
   return (
@@ -37,15 +38,17 @@ export function Home({
   start,
   go,
 }: {
-  start: (q: string, c: string) => void;
+  start: (q: string, c: string, radius: string) => void;
   go: (s: string) => void;
 }) {
   const [loc, setLoc] = useState("Thane, Maharashtra"),
     [cat, setCat] = useState("All categories"),
+    [radius, setRadius] = useState("5"),
     [menu, setMenu] = useState(false);
+  const root = useRef<HTMLElement>(null);
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
-    const media = gsap.matchMedia();
+    const media = gsap.matchMedia(root);
     media.add("(prefers-reduced-motion: no-preference)", () => {
       gsap.from(".intro>*", {
         opacity: 0,
@@ -71,16 +74,14 @@ export function Home({
           scrub: 1,
         },
       });
-      gsap.utils
-        .toArray<HTMLElement>(".reveal")
-        .forEach((el) =>
-          gsap.from(el, {
-            y: 30,
-            opacity: 0,
-            duration: 0.72,
-            scrollTrigger: { trigger: el, start: "top 92%" },
-          }),
-        );
+      gsap.utils.toArray<HTMLElement>(".reveal").forEach((el) =>
+        gsap.from(el, {
+          y: 30,
+          opacity: 0,
+          duration: 0.72,
+          scrollTrigger: { trigger: el, start: "top 92%" },
+        }),
+      );
     });
     return () => media.revert();
   }, []);
@@ -115,7 +116,7 @@ export function Home({
     },
   ];
   return (
-    <main className="home">
+    <main className="home" ref={root}>
       <header className="nav">
         <Logo />
         <nav className={menu ? "open" : ""}>
@@ -138,6 +139,7 @@ export function Home({
           </Button>
           <button
             aria-label="Menu"
+            aria-expanded={menu}
             className="mobile"
             onClick={() => setMenu(!menu)}
           >
@@ -160,7 +162,7 @@ export function Home({
           className="searchbox"
           onSubmit={(e) => {
             e.preventDefault();
-            start(loc, cat);
+            start(loc, cat, radius);
           }}
         >
           <label>
@@ -190,6 +192,21 @@ export function Home({
             </select>
             <ChevronDown size={15} />
           </label>
+          <label className="radius">
+            <Radius />
+            <select
+              aria-label="Search radius"
+              value={radius}
+              onChange={(event) => setRadius(event.target.value)}
+            >
+              {[1, 3, 5, 10].map((km) => (
+                <option key={km} value={km}>
+                  {km} km
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={15} />
+          </label>
           <Button>
             <Search />
             Find leads
@@ -198,7 +215,7 @@ export function Home({
         <div className="quick">
           Popular{" "}
           {["Bakery", "Café", "Salon", "Fitness"].map((c, i) => (
-            <button onClick={() => start(loc, c)} key={c}>
+            <button onClick={() => start(loc, c, radius)} key={c}>
               {["Bakeries", "Cafés", "Salons", "Gyms"][i]}
             </button>
           ))}
@@ -245,6 +262,32 @@ export function Home({
             </article>
           ))}
         </div>
+        <section
+          className="concept-example reveal"
+          aria-labelledby="example-heading"
+        >
+          <div className="concept-about">
+            <h2 id="example-heading">Show the owner your idea.</h2>
+            <p>
+              Open a sample bakery website, edit its menu sections and try it on
+              a phone-sized screen.
+            </p>
+            <Button onClick={() => go("/sample/leads/sample-0/demo")}>
+              Open demo studio <ArrowUpRight />
+            </Button>
+          </div>
+          <div className="bakery-preview">
+            <div className="preview-bar">
+              <PanelsTopLeft size={15} /> Sample website
+            </div>
+            <div className="bakery-paper">
+              <Croissant size={27} />
+              <b>Butter &amp; Bloom</b>
+              <em>A little taste of the neighbourhood.</em>
+              <span>Bakery in Majiwada, Thane</span>
+            </div>
+          </div>
+        </section>
         <div id="faq" className="reveal">
           <h2>Good to know</h2>
           {[

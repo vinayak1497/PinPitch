@@ -1,3 +1,5 @@
+Develop in this local checkout first. Verify changes locally before committing and pushing to GitHub. Keep Secrets, database connection strings and OAuth client files out of version control.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

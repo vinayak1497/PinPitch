@@ -10,6 +10,8 @@ export type Place = {
   social?: string;
   website?: string;
   source?: string;
+  source_credits?: { dataset: string; license?: string }[];
+  peer_web_share?: number;
 };
 export type Research = {
   sources: { title: string; url: string }[];
@@ -168,9 +170,14 @@ export function rank(
     "Sector fit": terms.some((t) => p.category.toLowerCase().includes(t))
       ? 20
       : 10,
-    "Nearby sites": peers.length
-      ? Math.round((15 * peers.filter((x) => x.website).length) / peers.length)
-      : 0,
+    "Nearby sites":
+      p.peer_web_share !== undefined
+        ? Math.round(15 * p.peer_web_share)
+        : peers.length
+          ? Math.round(
+              (15 * peers.filter((x) => x.website).length) / peers.length,
+            )
+          : 0,
     Proximity: Math.max(0, Math.round(10 * (1 - km / radius))),
   };
   return { parts, total: Object.values(parts).reduce((a, b) => a + b, 0) };

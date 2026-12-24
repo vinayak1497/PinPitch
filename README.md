@@ -4,40 +4,34 @@ Discover local businesses with no independent website listed. Research a lead, c
 
 ![PinPitch search page with a Thane-inspired shopping street](docs/home.webp)
 
-## Try it without accounts
+## Local development
 
-Use Node.js 24 and npm. In a terminal outside your existing assets folder, run
+In this checkout, use Node.js 22.18 or 24 and npm.
 
 ```sh
-git clone https://github.com/vinayak1497/PinPitch.git PinPitch-app
-cd PinPitch-app
 npm ci
+npm run setup
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000) and choose **Try demo**. Search Thane, select Butter & Bloom, open Research, then build a concept and prepare a pitch. In Pipeline, select the card, simulate a reply and choose a future meeting time. Settings can reset the sample.
+Open [PinPitch](http://localhost:3000). The landing-page search opens Discover. **Try demo** opens a separate fictional workspace. Develop and verify changes in this folder before pushing them to GitHub.
 
-The sample uses fictional businesses. It works without credentials, a billing account or a credit card. Sample leads and concept links stay in the same browser and origin. Sample outreach and meetings never contact anyone. Mapcn uses network tiles with a relative-position view if the map is unavailable.
+The setup command reads `Secrets/env.example` or a single dotenv file from `Secrets/` and copies allowlisted settings to an ignored `.env.local`. It preserves an existing local configuration. To use assets from a different directory, run `npm run setup -- "D:/path/to/PinPitch"`. The supplied PinPitch logo is bundled as an optimized WebP and a favicon. A local brand image can override the bundled wordmark symbol.
 
-## Use an existing logo and configuration
+Private provider tokens, OAuth client JSON and the database connection string belong in the ignored local files. Next.js exposes variables prefixed with `NEXT_PUBLIC_` to the browser. Use a Supabase publishable key and restrict the Geoapify browser key to your approved origins. Keep the import database URL on the development machine.
 
-Run `npm run setup` before starting the server. The optional setup looks under your home directory in `Desktop/PinPitch`. For a relocated Desktop, run `npm run setup -- "D:/path/to/PinPitch"`.
-
-- **Assets** should contain one trusted logo in PNG, JPEG, SVG or WebP format. Use a transparent symbol alongside the built-in wordmark. The app displays the bundled pin symbol if no local logo is found.
-- **Secrets** should contain a single dotenv file named `.env`, `.env.local` or ending in `.env`. Setup imports only fields named in [.env.example](.env.example) and skips an existing `.env.local`. Edit that file directly after setup. Restart Next.js after changes.
-- Git ignores both folders, `.env.local` and the installed `public/brand.*`. Assets in public are visible to visitors. A remote build needs its own copy of the approved logo. Never put credentials in public files.
-- All `NEXT_PUBLIC_` values are browser-visible. Use the Supabase publishable key and an origin-restricted Geoapify browser key. Keep API tokens and the import connection string private. Never set a service role key in the app.
+The fictional demo needs no credentials. Select Butter & Bloom, run sample research, edit a concept, prepare a pitch, simulate a reply and schedule a meeting. Its CRM data and preview links stay in that browser. Reset it from the freelancer account menu under **Profile & settings**.
 
 ## Connect Supabase and live data
 
-1. On a fresh project run [supabase/schema.sql](supabase/schema.sql) once in SQL Editor. It creates public places with a PostGIS index, private workspaces, expiring demo snapshots and request counters. Review existing tables before running it on an existing schema.
+1. On a fresh project, run [the base schema](supabase/schema.sql), followed in order by [001_discovery.sql](supabase/migrations/001_discovery.sql) and [002_freelancer_crm.sql](supabase/migrations/002_freelancer_crm.sql). Each file runs once in its own transaction. For an original PinPitch database with the base schema already installed, apply only the two migrations. The CRM migration copies existing freelancer data into owner-protected relational tables.
 2. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`. Enable Google in Supabase Auth. Put the provider client ID and secret in Supabase, and copy its exact callback URL to the Google web client. Allow `http://localhost:3000/auth/callback` and any exact deployment callback in Supabase redirect URLs.
 3. Import a small geographic region as described below. Then set `NEXT_PUBLIC_APP_MODE=live`, restart the app and open Discover. Visitors can browse. Google sign-in enables saving, enrichment and publishing. The separate `/sample` route always uses fictional leads.
 4. Optional Geoapify geocoding supports additional locations. Search returns results only inside imported coverage. Built-in centres include Thane, Thane West, Majiwada, Vartak Nagar and Naupada.
 
 ### Import places on your computer
 
-Use Python 3.11+ and a local virtual environment outside the repo. On Windows use `py` in place of `python` if needed.
+Use Python 3.11+ and a local virtual environment. Git ignores `.venv/`. On Windows use `py` in place of `python` if needed.
 
 ```sh
 python -m pip install -r scripts/requirements.txt
@@ -47,7 +41,7 @@ python scripts/import_places.py
 
 DuckDB reads the selected Overture Places release from public S3. The first run needs internet access for httpfs and Parquet data. Use `--file path/to/places.parquet` for a local copy. The default box covers the Thane area. Coordinates are west, south, east, north. Start small, check the dry-run count and disk use, and update the release when snapshots rotate.
 
-Only when ready, set `IMPORT_DATABASE_URL` locally to the SSL Supabase Postgres connection string with a URL-encoded password. Run `python scripts/import_places.py --apply`. This upserts by ID in one transaction. Refreshes leave old rows in place, so review stale or closed businesses separately. Keep this URL off deployment hosts.
+Set `IMPORT_DATABASE_URL` locally to the SSL Supabase Postgres connection string with a URL-encoded password. Use the project’s Session pooler on IPv4-only networks. The importer preserves an explicitly configured `verify-full` SSL mode and CA certificate. Run `python scripts/import_places.py --apply`. This upserts by ID in one transaction. Refreshes leave old rows in place, so review stale or closed businesses separately. Keep this URL off deployment hosts.
 
 Places data comes from the [Overture Maps Foundation and contributors](https://docs.overturemaps.org/guides/places/) under the [published source licences](https://docs.overturemaps.org/attribution/). The public places table includes any imported business contact fields. Review the data before making it public. Google Maps is linked for manual verification. PinPitch does not scrape Google reviews.
 
@@ -64,7 +58,7 @@ Places data comes from the [Overture Maps Foundation and contributors](https://d
 | /demos and /meetings | Saved concepts and scheduled appointments |
 | /analytics and /settings | Stage counts, won revenue, pitch language and profile |
 
-Search ranks up to 25 candidates from the nearest 500 matching records. Scores combine website evidence, contacts, preferred sectors, nearby competitors and distance. Opening a profile checks up to five same-category peers within 2 km, so details can differ from the search estimate. Website absence is unverified until you check it. Marking a site found or setting Do not contact excludes the lead from your search results.
+Search ranks up to 25 opportunities from the nearest 500 matching records. Website and contact filters run before the database limit. Scores combine website evidence, contacts, preferred sectors, the five closest same-category peers within 2 km and distance. The map shows the search radius. Pan and choose **Search this area** to search around a new centre. Website absence is unverified until you check it. Marking a site found or setting Do not contact excludes the lead from your search results.
 
 ## Optional integrations
 
@@ -86,4 +80,4 @@ npm run e2e
 
 For a personal recruiter demo, import the repository in Vercel using the Next.js defaults and sample mode. No external credentials are required. Check current plan eligibility before any commercial use. Rebuild after changing public variables.
 
-Each signed-in freelancer has one owner-protected JSON workspace for this small MVP. Concurrent edits across devices use last-write-wins. Public previews contain only the business name, address and editable concept fields. Anyone with an unexpired link can read those fields. Revoke a link from the editor to remove access.
+Profiles, saved leads, website checks, research, outreach threads, history, follow-ups and meetings use freelancer-owned rows with row-level security. Lead edits update the affected fields and related records in one transaction. Run [the RLS regression](tests/freelancer_rls.sql) with psql on a migrated local Supabase database to check two-user isolation and partial updates. Public previews contain only the business name, address and editable concept fields. Anyone with an unexpired link can read those fields. Revoke a link from the editor to remove access.

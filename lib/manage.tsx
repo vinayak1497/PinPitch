@@ -196,6 +196,22 @@ export function Manage({
     );
   if (page === "analytics") {
     const won = list.filter((l) => l.stage === "Won");
+    const contacted = list.filter((l) =>
+      l.history?.some((entry) => / · (Email|Call|WhatsApp)$/.test(entry)),
+    );
+    const replied = contacted.filter((l) =>
+      l.history?.some((entry) => entry.startsWith("Reply · ")),
+    );
+    const interested = replied.filter((l) =>
+      l.history?.includes("Reply · Interested"),
+    );
+    const percent = (a: number, b: number) =>
+      b ? Math.round((100 * a) / b) + "%" : "—";
+    const revenue = (leads: Lead[]) =>
+      "₹" +
+      leads
+        .reduce((sum, lead) => sum + (lead.value || 0), 0)
+        .toLocaleString("en-IN");
     return (
       <div className="stack">
         <h1>Analytics</h1>
@@ -204,11 +220,19 @@ export function Manage({
             Leads: list.length,
             Demos: list.filter((l) => l.demo).length,
             Meetings: list.filter((l) => l.meeting).length,
-            "Won revenue":
-              "₹" +
-              won
-                .reduce((a, l) => a + (l.value || 0), 0)
-                .toLocaleString("en-IN"),
+            "Won revenue": revenue(won),
+            "Logged outreach": contacted.length,
+            "Reply rate": percent(replied.length, contacted.length),
+            "Positive replies / replies": percent(
+              interested.length,
+              replied.length,
+            ),
+            "Saved leads won": percent(won.length, list.length),
+            "Open pipeline value": revenue(
+              list.filter(
+                (l) => !["Won", "Lost", "Do not contact"].includes(l.stage),
+              ),
+            ),
           }).map(([k, v]) => (
             <div className="panel" key={k}>
               <p>{k}</p>
@@ -227,7 +251,7 @@ export function Manage({
             >
               <XAxis dataKey="stage" fontSize={11} />
               <Tooltip />
-              <Bar dataKey="count" fill="#6744e9" radius={6} />
+              <Bar dataKey="count" fill="#255ed7" radius={6} />
             </BarChart>
           </ResponsiveContainer>
         </div>

@@ -19,6 +19,9 @@ import { Explore, Detail, Site } from "@/lib/screens";
 import { Manage } from "@/lib/manage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { motion } from "motion/react";
+import { DropdownMenu } from "radix-ui";
+import { CircleUserRound, ChevronDown } from "lucide-react";
+import { returnPath } from "@/lib/return-path";
 function go(path: string) {
   window.history.pushState(null, "", path);
   window.scrollTo(0, 0);
@@ -62,13 +65,12 @@ function Shell() {
         const c = db();
         id = (await c.auth.getUser()).data.user?.id || "";
         if (id) {
-          const result = await c
-            .from("workspaces")
-            .select("data")
-            .eq("owner", id)
-            .maybeSingle();
+          const result = await c.rpc("freelancer_workspace");
           if (result.error) throw result.error;
-          w = result.data?.data || structuredClone(blank);
+          w = {
+            profile: { ...blank.profile, ...result.data.profile },
+            leads: result.data.leads,
+          };
         }
       }
       if (!cancelled) {
@@ -87,11 +89,18 @@ function Shell() {
   }, [sample]);
   const queue = useRef(Promise.resolve());
   function nav(route: string) {
+    if (route === "/auth") {
+      go("/auth?next=" + encodeURIComponent(path + window.location.search));
+      return;
+    }
     go((path.startsWith("/sample") ? "/sample" : "") + route);
   }
-  function write(next: Workspace) {
+  function persist(
+    next: Workspace,
+    sync: () => PromiseLike<{ error: unknown }>,
+  ) {
     if (!sample && !uid) {
-      go("/auth");
+      nav("/auth");
       return;
     }
     old.current = next;
@@ -100,20 +109,29 @@ function Shell() {
     else
       queue.current = queue.current
         .then(async () => {
-          const { error } = await db()
-            .from("workspaces")
-            .upsert({ owner: uid, data: next });
+          const { error } = await sync();
           if (error) throw error;
         })
         .catch(() => {
           toast.error("Changes could not sync. Retry before leaving.");
         });
   }
+  function write(next: Workspace) {
+    persist(next, () =>
+      db().from("profiles").upsert({ owner: uid, details: next.profile }),
+    );
+  }
   function save(p: Place, patch: Partial<Lead>) {
     const w = old.current,
       prev = w.leads[p.id];
     const item = { ...prev, stage: prev?.stage || "Saved", place: p, ...patch };
-    write({ ...w, leads: { ...w.leads, [p.id]: item } });
+    const { history, ...fields } = patch;
+    const changes = history?.length
+      ? { ...fields, activity: history[0] }
+      : fields;
+    persist({ ...w, leads: { ...w.leads, [p.id]: item } }, () =>
+      db().rpc("update_lead", { pid: p.id, changes }),
+    );
   }
   const route = path.replace(/^\/sample/, "") || "/discover";
   const [page, id, sub] = route.slice(1).split("/");
@@ -122,8 +140,8 @@ function Shell() {
     return (
       <Home
         go={go}
-        start={(location, category) =>
-          go("/discover?" + new URLSearchParams({ location, category }))
+        start={(location, category, radius) =>
+          go("/discover?" + new URLSearchParams({ location, category, radius }))
         }
       />
     );
@@ -145,12 +163,17 @@ function Shell() {
               className="btn"
               onClick={async () => {
                 if (uid) {
-                  go("/discover");
+                  go(returnPath(q.get("next")));
                   return;
                 }
                 const { error } = await db().auth.signInWithOAuth({
                   provider: "google",
-                  options: { redirectTo: location.origin + "/auth/callback" },
+                  options: {
+                    redirectTo:
+                      location.origin +
+                      "/auth/callback?next=" +
+                      encodeURIComponent(returnPath(q.get("next"))),
+                  },
                 });
                 if (error) toast.error(error.message);
               }}
@@ -175,7 +198,6 @@ function Shell() {
     ["demos", "My demos", PanelsTopLeft],
     ["meetings", "Meetings", CalendarDays],
     ["analytics", "Analytics", ChartSpline],
-    ["settings", "Settings", Settings],
   ] as const;
   return (
     <div className="workspace">
@@ -205,23 +227,46 @@ function Shell() {
                 ? "Freelancer workspace"
                 : "Guest workspace"}
           </b>
-          {uid ? (
-            <button
-              onClick={async () => {
-                await db().auth.signOut();
-                user("");
-                setData(blank);
-                old.current = blank;
-                go("/");
-              }}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger
+              className="account-trigger"
+              aria-label="Freelancer account"
             >
-              Sign out
-            </button>
-          ) : (
-            <button onClick={() => go(sample ? "/" : "/auth")}>
-              {sample ? "Exit demo" : "Sign in"}
-            </button>
-          )}
+              <CircleUserRound size={18} />
+              {data.profile.name || "Freelancer"}
+              <ChevronDown size={14} />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                className="account-menu"
+                align="end"
+                sideOffset={8}
+              >
+                <DropdownMenu.Item onSelect={() => nav("/settings")}>
+                  <Settings size={16} /> Profile &amp; settings
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  onSelect={async () => {
+                    if (uid) {
+                      await queue.current;
+                      const { error } = await db().auth.signOut();
+                      if (error) {
+                        toast.error("Sign-out failed. Try again.");
+                        return;
+                      }
+                      user("");
+                      setData(blank);
+                      old.current = blank;
+                      go("/");
+                    } else if (sample) go("/");
+                    else nav("/auth");
+                  }}
+                >
+                  {uid ? "Sign out" : sample ? "Exit demo" : "Sign in"}
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         </header>
         <motion.div
           key={route}

@@ -1,8 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import { parseEnv } from "node:util";
-const base = process.argv[2] || path.join(os.homedir(), "Desktop", "PinPitch");
+const base = process.argv[2] || process.cwd();
 function choose(dir, re) {
   const folder = path.join(base, dir);
   if (!fs.existsSync(folder)) return;
@@ -10,7 +9,7 @@ function choose(dir, re) {
   if (names.length === 1) return path.join(folder, names[0]);
   console.log("Expected one matching file in " + dir + ". Skipping.");
 }
-const env = choose("Secrets", /^(\.env(\.local)?|.+\.env)$/i);
+const env = choose("Secrets", /^(env\.example|\.env(\.local)?|.+\.env)$/i);
 if (env && !fs.existsSync(".env.local")) {
   const fields = parseEnv(fs.readFileSync(".env.example", "utf8"));
   const input = parseEnv(fs.readFileSync(env, "utf8"));

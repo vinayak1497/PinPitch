@@ -17,7 +17,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <BrandProvider value={brand || "/icon.svg"}>{children}</BrandProvider>
+        <BrandProvider value={brand || "/pinpitch.webp"}>{children}</BrandProvider>
         <Toaster position="bottom-center" richColors />
       </body>
     </html>

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 test.beforeEach(async ({ page }) => {
-  await page.route("https://**", (r) => r.abort());
+  await page.context().route("https://**", (r) => r.abort());
 });
 test("freelancer journey without credentials", async ({ page }) => {
   const errors: string[] = [];
@@ -70,4 +70,30 @@ test("map fallback when the style is offline", async ({ page }) => {
   });
   await page.locator(".relativeMap button").first().click();
   await expect(page.getByText("Business details")).toBeVisible();
+});
+test("landing radius, score filters and freelancer account navigation", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Search radius").selectOption("3");
+  await page
+    .locator("form")
+    .getByRole("button", { name: "Find leads" })
+    .click();
+  await expect(page).toHaveURL(/radius=3/);
+  await page.goto("/sample/discover?radius=3");
+  await expect(page.getByLabel("Radius", { exact: true })).toHaveValue("3");
+  await page.getByLabel("Website status").selectOption("social");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.locator(".lead").first()).toBeVisible();
+  await expect(page.locator(".lead .tag").first()).toHaveText("Social only");
+  await page.getByLabel("Minimum opportunity score").selectOption("80");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(
+    page.getByText("No matching leads here.", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Freelancer account" }).click();
+  await page.getByRole("menuitem", { name: "Profile & settings" }).click();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.locator(".links button")).toHaveCount(5);
 });
