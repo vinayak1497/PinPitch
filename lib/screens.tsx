@@ -15,7 +15,6 @@ import {
   Phone,
   Mail,
   Check,
-  Sparkles,
   Store,
 } from "lucide-react";
 import {
@@ -31,6 +30,9 @@ import {
   stages,
 } from "./domain";
 import { db } from "./db";
+import { ResearchDashboard } from "./ResearchDashboard";
+import { sampleResearch } from "./research";
+import type { Research } from "./domain";
 import { sendMail } from "./workspace";
 const MapView = dynamic(() => import("./ExplorerMap"), { ssr: false });
 const first = Object.keys(centres)[0];
@@ -366,7 +368,9 @@ export function Explore({ sample, nav, data, save, uid }: Props) {
 export function Detail(props: Props & { id: string; editor: boolean }) {
   const { id, sample, data, nav, save, uid } = props,
     params = useSearchParams();
-  const [tab, change] = useState(params.get("tab") || "Overview"),
+  const [tab, change] = useState(
+      params.get("tab") || (data.leads[id]?.research ? "Research" : "Overview"),
+    ),
     [busy, work] = useState(false);
   const l = Object.hasOwn(data.leads, id) ? data.leads[id] : undefined;
   const { data: record, isLoading } = useQuery({
@@ -408,37 +412,41 @@ export function Detail(props: Props & { id: string; editor: boolean }) {
     l?.status,
   );
   const features = l?.research?.ideas || ideas(p);
-  const description =
-    "A " +
-    features[0].toLowerCase() +
-    " could help customers compare options before getting in touch. Ask which questions the team answers most often.";
   async function analyze() {
+    if (busy) return;
     work(true);
     try {
-      let extra = {};
-      if (!sample) {
-        const r = await fetch("/api/enrich", {
+      let research: Research;
+      if (sample) research = sampleResearch(p, samples);
+      else {
+        const response = await fetch("/api/enrich", {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ id }),
         });
-        if (!r.ok) throw Error();
-        extra = await r.json();
+        if (!response.ok) throw Error();
+        research = await response.json();
+        if (
+          l?.research?.sources.length &&
+          !research.sources.length &&
+          research.brief?.notices.some(
+            (n) =>
+              n.startsWith("Business search") || n.startsWith("Review search"),
+          )
+        ) {
+          toast.error(
+            "Search was unavailable. Your saved research is still open.",
+          );
+          return;
+        }
       }
       save(p, {
         stage: l?.stage && l.stage !== "Saved" ? l.stage : "Researched",
-        research: {
-          analysis: description,
-          ideas: ideas(p),
-          sources: [],
-          checked: new Date().toISOString(),
-          email: "",
-          call: "",
-          ...extra,
-        },
+        research,
       });
       toast.success(sample ? "Sample research ready" : "Research refreshed");
     } catch {
-      toast.error("Research unavailable. Showing category suggestions.");
+      toast.error("Research could not finish. Please try again.");
     } finally {
       work(false);
     }
@@ -560,65 +568,17 @@ export function Detail(props: Props & { id: string; editor: boolean }) {
           </article>
         </div>
       ) : tab === "Research" ? (
-        <div className="cols">
-          <article className="panel stack">
-            <h2>Website opportunities</h2>
-            <p>{l?.research?.analysis || description}</p>
-            {features.map((t) => (
-              <b key={t}>✧ {t}</b>
-            ))}
-            {l?.research && (
-              <p>
-                Checked {new Date(l.research.checked).toLocaleString()} · Review
-                domain matches manually
-              </p>
-            )}
-            {l?.research?.sources.map((s) => (
-              <a
-                key={s.url}
-                target="_blank"
-                rel="noreferrer"
-                className="textbtn"
-                href={s.url}
-              >
-                {s.title}
-                <ArrowUpRight />
-              </a>
-            ))}
-            <button
-              className="btn"
-              disabled={busy}
-              onClick={() => (!sample && !uid ? nav("/auth") : analyze())}
-            >
-              <Sparkles />
-              {busy
-                ? "Researching…"
-                : sample
-                  ? "Run sample research"
-                  : l?.research
-                    ? "Refresh research"
-                    : "Research business"}
-            </button>
-          </article>
-          <article className="panel stack">
-            <h2>Within 2 km</h2>
-            <p>
-              {peers.filter((t) => t.website).length} of {peers.length} nearby
-              peers have a website listed.
-            </p>
-            {peers.map((x) => (
-              <div key={x.id} className="between">
-                {x.name}
-                <span className="tag">
-                  {x.website ? "Website" : "Unlisted"}
-                </span>
-              </div>
-            ))}
-            <button className="textbtn" onClick={() => change("Demo")}>
-              Create a concept <ArrowUpRight />
-            </button>
-          </article>
-        </div>
+        <ResearchDashboard
+          p={p}
+          peers={peers}
+          report={l?.research}
+          sample={sample}
+          signedIn={!!uid}
+          verification={l?.status}
+          busy={busy}
+          run={() => (!sample && !uid ? nav("/auth") : analyze())}
+          openDemo={() => change("Demo")}
+        />
       ) : tab === "Demo" ? (
         <article className="panel stack">
           <h2>{l?.demo?.headline || "Build a website concept"}</h2>

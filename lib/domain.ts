@@ -14,6 +14,7 @@ export type Place = {
   peer_web_share?: number;
 };
 export type Research = {
+  brief?: import("./research").Brief;
   sources: { title: string; url: string }[];
   checked: string;
   analysis: string;

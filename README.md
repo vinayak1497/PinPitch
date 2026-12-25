@@ -62,6 +62,19 @@ Search ranks up to 25 opportunities from the nearest 500 matching records. Websi
 
 ## Optional integrations
 
+### Business research
+
+In a business profile, open **Research** and run a report. Existing reports can be upgraded using **Refresh research**. Each saved report includes the business summary, offerings, customers, digital presence, publisher-specific review evidence, website opportunities and nearby comparisons. The timestamp records when PinPitch checked the sources. The report is stored in the existing freelancer-owned `business_analyses` row. Opening it again uses the saved copy.
+
+| Source | What it contributes |
+| --- | --- |
+| [Overture Places](https://docs.overturemaps.org/guides/places/) and Supabase PostGIS | Recorded address and contacts, category, distinct nearby businesses, distances and listed websites |
+| [Geoapify Place Details](https://apidocs.geoapify.com/docs/place-details/place-details/) | Hours, website and contacts when a nearby map feature matches the business name |
+| [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search) and [Extract](https://docs.tavily.com/documentation/api-reference/endpoint/extract) | Separate business and reputation searches, an additional Indian directory lookup when a rating is missing, and targeted reading of matched pages |
+| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/features/json-mode/) | Optional structured synthesis. Each accepted finding must reference a supplied source and a supporting passage present in that source |
+
+A full check uses up to five reservations from the shared daily web budget, including the Geoapify lookup, and one AI reservation. Business records and matched source excerpts still populate the report if synthesis is unavailable. Ratings remain attached to their publishers. A rating is displayed only when its associated count is available and the extracted figures agree. Nearby records are potential comparisons. Category overlap alone cannot establish direct competition.
+
 - Tavily and Cloudflare Workers AI run server-side on authenticated research requests. Only public business context is used. Review sources and drafts before sharing. Without keys or on provider failure the app keeps category suggestions and templates. Daily project caps limit attempts and do not guarantee provider quotas. Use free accounts only and leave optional credentials blank if unavailable.
 - Keep `NEXT_PUBLIC_ENABLE_WORKSPACE=false` on public deployments. For private tests use a separate Google testing project with Gmail and Calendar APIs enabled. Add test users and the exact localhost origin, set the public client ID and enable the flag. The browser requests gmail.send, gmail.readonly or calendar.events.owned on demand. Tokens are used in memory. Test only with addresses you control.
 - Reply checks are manual. A local keyword classifier suggests a stage for review. No mailbox text is sent to AI. Booking requires an agreed time and confirmation. With Workspace disabled, meetings are recorded internally. Gmail and Calendar actions in live mode can send real messages or invites.

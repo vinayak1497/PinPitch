@@ -13,7 +13,13 @@ test("freelancer journey without credentials", async ({ page }) => {
   await page.locator(".leadopen").filter({ hasText: "Butter & Bloom" }).click();
   await click("Explore research");
   await click("Run sample research");
-  await expect(page.getByText(/Checked .*Review domain/)).toBeVisible();
+  await expect(
+    page.getByText(/Its sample menu includes fresh bakes/),
+  ).toBeVisible();
+  await expect(page.getByText("4.4 / 5")).toBeVisible();
+  await page.reload();
+  await click("Research");
+  await expect(page.getByText("4.4 / 5")).toBeVisible();
   await click("Create a concept");
   await click("Open demo studio");
   await page.getByLabel("Headline").fill("Made fresh in Thane");

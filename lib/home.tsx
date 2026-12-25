@@ -95,9 +95,9 @@ export function Home({
     },
     {
       icon: ScanSearch,
-      title: "Do your research",
-      text: "Check an independent website match, compare local competitors and select features worth pitching.",
-      label: "Explore a profile",
+      title: "Research the business",
+      text: "Read what the business offers, check customer feedback and compare nearby websites before deciding what to pitch.",
+      label: "Explore a business brief",
       url: "/sample/leads/sample-0?tab=Research",
     },
     {
